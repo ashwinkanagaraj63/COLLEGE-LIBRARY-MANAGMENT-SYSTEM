@@ -1,0 +1,430 @@
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#define MAX_BOOKS 100
+#define FINE_PER_DAY 5.0
+
+typedef union {
+    char isbn[20];
+    int accessionNumber;
+} BookIdentifier;
+
+typedef struct {
+    int bookId;
+    char title[80];
+    int totalCopies;
+    int availableCopies;
+    int identifierType;
+    BookIdentifier identifier;
+} Book;
+
+typedef struct {
+    int studentId;
+    char studentName[60];
+} Student;
+
+typedef struct {
+    int bookId;
+    int studentId;
+    char studentName[60];
+    int type;
+    int daysLate;
+    double fine;
+} Transaction;
+
+void addBook();
+void displayBooks();
+void searchBook();
+void issueBook();
+void returnBook();
+void displayTransactions();
+void generateReport();
+
+int loadBooks(Book books[]);
+void saveBooks(Book books[], int count);
+
+int main() {
+    int choice;
+    static int menuCount = 0;
+
+    do {
+        menuCount++;
+
+        printf("\n====================================");
+        printf("\n    COLLEGE LIBRARY MANAGEMENT");
+        printf("\n====================================");
+        printf("\n1. Add Book");
+        printf("\n2. Display Books");
+        printf("\n3. Search Book");
+        printf("\n4. Issue Book");
+        printf("\n5. Return Book");
+        printf("\n6. Transaction History");
+        printf("\n7. Generate Report");
+        printf("\n8. Exit");
+
+        printf("\nEnter your choice: ");
+        scanf("%d", &choice);
+
+        switch(choice) {
+            case 1:
+                addBook();
+                break;
+            case 2:
+                displayBooks();
+                break;
+            case 3:
+                searchBook();
+                break;
+            case 4:
+                issueBook();
+                break;
+            case 5:
+                returnBook();
+                break;
+            case 6:
+                displayTransactions();
+                break;
+            case 7:
+                generateReport();
+                break;
+            case 8:
+                printf("\nThank you!");
+                break;
+            default:
+                printf("\nInvalid choice!");
+        }
+
+    } while(choice != 8);
+
+    return 0;
+}
+
+int loadBooks(Book books[]) {
+    FILE *fp = fopen("books.dat", "rb");
+    int count = 0;
+
+    if(fp == NULL)
+        return 0;
+
+    while(count < MAX_BOOKS &&
+          fread(&books[count], sizeof(Book), 1, fp) == 1) {
+        count++;
+    }
+
+    fclose(fp);
+    return count;
+}
+
+void saveBooks(Book books[], int count) {
+    FILE *fp = fopen("books.dat", "wb");
+
+    if(fp == NULL) {
+        printf("\nFile error!");
+        return;
+    }
+
+    fwrite(books, sizeof(Book), count, fp);
+    fclose(fp);
+}
+
+void addBook() {
+    Book books[MAX_BOOKS];
+    int count = loadBooks(books);
+
+    if(count >= MAX_BOOKS) {
+        printf("\nBook limit reached!");
+        return;
+    }
+
+    printf("\nEnter Book ID: ");
+    scanf("%d", &books[count].bookId);
+
+    for(int i = 0; i < count; i++) {
+        if(books[i].bookId == books[count].bookId) {
+            printf("\nBook ID already exists!");
+            return;
+        }
+    }
+
+    printf("Enter Book Title: ");
+    scanf(" %79[^\n]", books[count].title);
+
+    printf("Enter Total Copies: ");
+    scanf("%d", &books[count].totalCopies);
+
+    if(books[count].totalCopies <= 0) {
+        printf("\nInvalid number of copies!");
+        return;
+    }
+
+    books[count].availableCopies =
+        books[count].totalCopies;
+
+    printf("1. ISBN\n2. Accession Number\n");
+    printf("Enter identifier type: ");
+    scanf("%d", &books[count].identifierType);
+
+    if(books[count].identifierType == 1) {
+        printf("Enter ISBN: ");
+        scanf("%19s", books[count].identifier.isbn);
+    }
+    else if(books[count].identifierType == 2) {
+        printf("Enter Accession Number: ");
+        scanf("%d",
+        &books[count].identifier.accessionNumber);
+    }
+    else {
+        printf("\nInvalid identifier type!");
+        return;
+    }
+
+    count++;
+    saveBooks(books, count);
+
+    printf("\nBook added successfully!");
+}
+
+void displayBooks() {
+    Book books[MAX_BOOKS];
+    int count = loadBooks(books);
+
+    if(count == 0) {
+        printf("\nNo books available!");
+        return;
+    }
+
+    printf("\n========== BOOK DETAILS ==========");
+
+    for(int i = 0; i < count; i++) {
+        printf("\n\nBook ID: %d", books[i].bookId);
+        printf("\nTitle: %s", books[i].title);
+        printf("\nTotal Copies: %d",
+               books[i].totalCopies);
+        printf("\nAvailable Copies: %d",
+               books[i].availableCopies);
+
+        if(books[i].identifierType == 1)
+            printf("\nISBN: %s",
+                   books[i].identifier.isbn);
+        else
+            printf("\nAccession Number: %d",
+                   books[i].identifier.accessionNumber);
+
+        if(books[i].availableCopies <= 1)
+            printf("\nLOW STOCK ALERT!");
+    }
+}
+
+void searchBook() {
+    Book books[MAX_BOOKS];
+    int count = loadBooks(books);
+    int id, found = 0;
+
+    printf("\nEnter Book ID: ");
+    scanf("%d", &id);
+
+    for(int i = 0; i < count; i++) {
+        if(books[i].bookId == id) {
+            printf("\nBook Found!");
+            printf("\nTitle: %s", books[i].title);
+            printf("\nAvailable Copies: %d",
+                   books[i].availableCopies);
+            found = 1;
+            break;
+        }
+    }
+
+    if(!found)
+        printf("\nBook not found!");
+}
+
+void issueBook() {
+    Book books[MAX_BOOKS];
+    Transaction t = {0};
+    int count = loadBooks(books);
+    int id, found = 0;
+
+    printf("\nEnter Book ID: ");
+    scanf("%d", &id);
+
+    for(int i = 0; i < count; i++) {
+        if(books[i].bookId == id) {
+            found = 1;
+
+            if(books[i].availableCopies > 0) {
+                printf("Enter Student ID: ");
+                scanf("%d", &t.studentId);
+
+                printf("Enter Student Name: ");
+                scanf(" %59[^\n]", t.studentName);
+
+                books[i].availableCopies--;
+
+                saveBooks(books, count);
+
+                t.bookId = id;
+                t.type = 1;
+                t.fine = 0;
+
+                FILE *fp = fopen("transactions.dat", "ab");
+
+                if(fp != NULL) {
+                    fwrite(&t, sizeof(Transaction), 1, fp);
+                    fclose(fp);
+                }
+
+                printf("\nBook issued successfully!");
+            }
+            else {
+                printf("\nBook not available!");
+            }
+
+            break;
+        }
+    }
+
+    if(!found)
+        printf("\nBook not found!");
+}
+
+void returnBook() {
+    Book books[MAX_BOOKS];
+    Transaction t = {0};
+    Transaction records[1000];
+    int count = loadBooks(books);
+    int id, studentId, found = 0;
+    int activeIssue = 0, recordCount = 0;
+
+    printf("\nEnter Book ID: ");
+    scanf("%d", &id);
+
+    printf("Enter Student ID: ");
+    scanf("%d", &studentId);
+
+    FILE *fp = fopen("transactions.dat", "rb");
+
+    if(fp != NULL) {
+        while(recordCount < 1000 &&
+              fread(&records[recordCount],
+                    sizeof(Transaction), 1, fp) == 1) {
+            recordCount++;
+        }
+        fclose(fp);
+
+        for(int i = recordCount - 1; i >= 0; i--) {
+            if(records[i].bookId == id &&
+               records[i].studentId == studentId) {
+                activeIssue = (records[i].type == 1);
+                break;
+            }
+        }
+    }
+
+    if(!activeIssue) {
+        printf("\nNo active issue found for this student!");
+        return;
+    }
+
+    for(int i = 0; i < count; i++) {
+        if(books[i].bookId == id) {
+            found = 1;
+
+            if(books[i].availableCopies <
+               books[i].totalCopies) {
+
+                printf("Enter Overdue Days: ");
+                scanf("%d", &t.daysLate);
+
+                if(t.daysLate < 0) {
+                    printf("\nInvalid days!");
+                    return;
+                }
+
+                books[i].availableCopies++;
+                saveBooks(books, count);
+
+                t.bookId = id;
+                t.studentId = studentId;
+                t.type = 2;
+                t.fine = t.daysLate * FINE_PER_DAY;
+
+                FILE *fp = fopen("transactions.dat", "ab");
+
+                if(fp != NULL) {
+                    fwrite(&t, sizeof(Transaction), 1, fp);
+                    fclose(fp);
+                }
+
+                printf("\nBook returned successfully!");
+                printf("\nFine: Rs. %.2f", t.fine);
+            }
+            break;
+        }
+    }
+
+    if(!found)
+        printf("\nBook not found!");
+}
+
+void displayTransactions() {
+    Transaction t;
+    FILE *fp = fopen("transactions.dat", "rb");
+
+    if(fp == NULL) {
+        printf("\nNo transaction records!");
+        return;
+    }
+
+    printf("\n======= TRANSACTION HISTORY =======");
+
+    while(fread(&t, sizeof(Transaction), 1, fp) == 1) {
+        printf("\nBook ID: %d", t.bookId);
+        printf("\nStudent ID: %d", t.studentId);
+
+        if(t.type == 1)
+            printf("\nTransaction: Book Issued");
+        else {
+            printf("\nTransaction: Book Returned");
+            printf("\nFine: Rs. %.2f", t.fine);
+        }
+
+        printf("\n-----------------------------");
+    }
+
+    fclose(fp);
+}
+
+void generateReport() {
+    Transaction t;
+    FILE *fp = fopen("transactions.dat", "rb");
+
+    int issued = 0, returned = 0;
+    double totalFine = 0;
+    static int reportCount = 0;
+
+    reportCount++;
+
+    if(fp == NULL) {
+        printf("\nNo records available!");
+        return;
+    }
+
+    while(fread(&t, sizeof(Transaction), 1, fp) == 1) {
+        if(t.type == 1)
+            issued++;
+        else {
+            returned++;
+            totalFine += t.fine;
+        }
+    }
+
+    fclose(fp);
+
+    printf("\n======= LIBRARY SUMMARY =======");
+    printf("\nBooks Issued: %d", issued);
+    printf("\nBooks Returned: %d", returned);
+    printf("\nTotal Fine: Rs. %.2f", totalFine);
+    printf("\nReports Generated: %d", reportCount);
+}
